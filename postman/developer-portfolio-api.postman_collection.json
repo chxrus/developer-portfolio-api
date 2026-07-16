@@ -1,0 +1,461 @@
+{
+  "info": {
+    "_postman_id": "9f4f9818-f7ad-43f7-a56d-950a5da66a69",
+    "name": "Developer Portfolio API",
+    "description": "Проверки API лендинга разработчика. Перед запуском укажите baseUrl и замените contactEmail на свой адрес. Stateful-сценарии rate limit и SMTP по умолчанию отключены и запускаются отдельно.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "type": "string",
+      "description": "Базовый URL запущенного backend API."
+    },
+    {
+      "key": "contactEmail",
+      "value": "replace-me@example.com",
+      "type": "string",
+      "description": "Замените на свой email перед полным циклом. Для Mailtrap Demo Domain укажите email владельца аккаунта."
+    },
+    {
+      "key": "expectedAiProviderStatus",
+      "value": "fallback",
+      "type": "string",
+      "description": "Ожидаемый AI-режим: fallback при AI_ENABLED=false, success при рабочем AI API."
+    },
+    {
+      "key": "runRateLimitTest",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "rateLimitAttempt",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "rateLimitEmail",
+      "value": "rate-limit-postman@example.com",
+      "type": "string"
+    },
+    {
+      "key": "runSmtpFailureTest",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "metricsBefore_total_requests",
+      "value": "",
+      "type": "string",
+      "description": "Служебная переменная: исходное total_requests; Postman заполняет автоматически."
+    },
+    {
+      "key": "metricsBefore_successful_requests",
+      "value": "",
+      "type": "string",
+      "description": "Служебная переменная: исходное successful_requests; Postman заполняет автоматически."
+    },
+    {
+      "key": "metricsBefore_rate_limited_requests",
+      "value": "",
+      "type": "string",
+      "description": "Служебная переменная: исходное rate_limited_requests; Postman заполняет автоматически."
+    },
+    {
+      "key": "metricsBefore_ai_fallbacks",
+      "value": "",
+      "type": "string",
+      "description": "Служебная переменная: исходное ai_fallbacks; Postman заполняет автоматически."
+    },
+    {
+      "key": "metricsBefore_email_failures",
+      "value": "",
+      "type": "string",
+      "description": "Служебная переменная: исходное email_failures; Postman заполняет автоматически."
+    },
+    {
+      "key": "lastAiProviderStatus",
+      "value": "",
+      "type": "string",
+      "description": "Служебная переменная: фактический AI-режим последнего contact-запроса; Postman заполняет автоматически."
+    }
+  ],
+  "item": [
+    {
+      "name": "Основные проверки",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Сервис работоспособен\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(\"ok\");",
+                  "    pm.expect(body.service).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(body.version).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "health"]
+            }
+          }
+        },
+        {
+          "name": "Ошибка валидации contact",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 422\", function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});",
+                  "",
+                  "pm.test(\"Возвращена структурированная ошибка валидации\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.error).to.eql(\"validation_error\");",
+                  "    pm.expect(body.details).to.be.an(\"array\").and.not.empty;",
+                  "    const fields = body.details.map(function (detail) { return detail.loc[detail.loc.length - 1]; });",
+                  "    [\"name\", \"phone\", \"email\", \"comment\"].forEach(function (field) {",
+                  "        pm.expect(fields).to.include(field);",
+                  "    });",
+                  "    const messages = Object.fromEntries(body.details.map(function (detail) {",
+                  "        return [detail.loc[detail.loc.length - 1], detail.msg];",
+                  "    }));",
+                  "    pm.expect(messages.name).to.eql(\"Строка должна содержать не менее 2 символов.\");",
+                  "    pm.expect(messages.phone).to.eql(\"Строка должна содержать не менее 7 символов.\");",
+                  "    pm.expect(messages.email).to.eql(\"Email имеет некорректный формат.\");",
+                  "    pm.expect(messages.comment).to.eql(\"Строка должна содержать не менее 10 символов.\");",
+                  "    body.details.forEach(function (detail) {",
+                  "        pm.expect(detail.msg).not.to.match(/String should|Value error/);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"И\",\n  \"phone\": \"abc\",\n  \"email\": \"invalid-email\",\n  \"comment\": \"short\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/contact",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "contact"]
+            }
+          }
+        },
+        {
+          "name": "Метрики до полного цикла",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Подготовка: исходные метрики получены\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    [\"total_requests\", \"successful_requests\", \"rate_limited_requests\", \"ai_fallbacks\", \"email_failures\"].forEach(function (field) {",
+                  "        pm.expect(body[field]).to.be.a(\"number\");",
+                  "        pm.collectionVariables.set(`metricsBefore_${field}`, String(body[field]));",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "metrics"]
+            }
+          }
+        },
+        {
+          "name": "Полный цикл: запрос → валидация → бизнес-логика → AI → отправка → ответ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const requestPayload = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+                  "const expectedAiProviderStatus = pm.collectionVariables.get(\"expectedAiProviderStatus\") || \"fallback\";",
+                  "",
+                  "pm.test(\"Запрос: отправлен POST /api/contact с JSON-телом\", function () {",
+                  "    pm.expect(pm.request.method).to.eql(\"POST\");",
+                  "    pm.expect(pm.request.url.getPath()).to.eql(\"/api/contact\");",
+                  "    pm.expect(pm.request.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(requestPayload).to.have.all.keys(\"name\", \"phone\", \"email\", \"comment\");",
+                  "});",
+                  "",
+                  "pm.test(\"Валидация: корректный payload принят\", function () {",
+                  "    pm.expect(requestPayload.name.length).to.be.within(2, 100);",
+                  "    pm.expect(requestPayload.email).to.match(/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/);",
+                  "    pm.expect(requestPayload.comment.length).to.be.within(10, 2000);",
+                  "    pm.response.to.have.status(202);",
+                  "});",
+                  "",
+                  "pm.test(\"Бизнес-логика: обращение обработано и получило request_id\", function () {",
+                  "    pm.expect(body.status).to.eql(\"accepted\");",
+                  "    pm.expect(body.request_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);",
+                  "});",
+                  "",
+                  "pm.test(`AI: получен валидный результат (${expectedAiProviderStatus})`, function () {",
+                  "    pm.expect(body.ai.provider_status).to.eql(expectedAiProviderStatus);",
+                  "    pm.expect(body.ai.sentiment).to.be.oneOf([\"positive\", \"neutral\", \"negative\"]);",
+                  "    pm.expect(body.ai.inquiry_type).to.be.oneOf([\"job\", \"project\", \"consulting\", \"other\"]);",
+                  "    pm.expect(body.ai.auto_reply).to.be.a(\"string\").and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test(\"Отправка: email-этап завершён без ошибки доставки\", function () {",
+                  "    pm.response.to.have.status(202);",
+                  "    pm.expect(body.message).to.eql(\"Обращение принято в обработку.\");",
+                  "});",
+                  "",
+                  "pm.test(\"Ответ: контракт ContactResponse соблюдён\", function () {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");",
+                  "    pm.expect(body).to.have.all.keys(\"status\", \"message\", \"request_id\", \"ai\");",
+                  "    pm.expect(body.ai).to.have.all.keys(\"sentiment\", \"inquiry_type\", \"auto_reply\", \"provider_status\");",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set(\"lastAiProviderStatus\", body.ai.provider_status);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Иван Петров\",\n  \"phone\": \"+7 999 123-45-67\",\n  \"email\": \"{{contactEmail}}\",\n  \"comment\": \"Хочу обсудить разработку backend API для проекта.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/contact",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "contact"]
+            }
+          }
+        },
+        {
+          "name": "Метрики после полного цикла",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test(\"Метрики содержат ожидаемые счётчики\", function () {",
+                  "    const body = pm.response.json();",
+                  "    [\"total_requests\", \"successful_requests\", \"rate_limited_requests\", \"ai_fallbacks\", \"email_failures\"].forEach(function (field) {",
+                  "        pm.expect(body[field]).to.be.a(\"number\");",
+                  "    });",
+                  "});",
+                  "",
+                  "pm.test(\"Бизнес-логика: метрики полного цикла обновлены\", function () {",
+                  "    const body = pm.response.json();",
+                  "    const before = function (field) { return Number(pm.collectionVariables.get(`metricsBefore_${field}`)); };",
+                  "    const fallbackIncrement = pm.collectionVariables.get(\"lastAiProviderStatus\") === \"fallback\" ? 1 : 0;",
+                  "    pm.expect(body.total_requests).to.eql(before(\"total_requests\") + 1);",
+                  "    pm.expect(body.successful_requests).to.eql(before(\"successful_requests\") + 1);",
+                  "    pm.expect(body.ai_fallbacks).to.eql(before(\"ai_fallbacks\") + fallbackIncrement);",
+                  "    pm.expect(body.rate_limited_requests).to.eql(before(\"rate_limited_requests\"));",
+                  "    pm.expect(body.email_failures).to.eql(before(\"email_failures\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/metrics",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "metrics"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rate limit — запускать отдельно",
+      "description": "Перед запуском папки очистите storage/data/rate_limits.json, оставьте RATE_LIMIT_MAX_REQUESTS=5 и установите runRateLimitTest=true. Запрос выполнится шесть раз: первые пять ответов должны быть 202, шестой — 429.",
+      "item": [
+        {
+          "name": "Повторяющееся обращение",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"runRateLimitTest\") !== \"true\") {",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const attempt = Number(pm.collectionVariables.get(\"rateLimitAttempt\") || \"1\");",
+                  "const expectedStatus = attempt <= 5 ? 202 : 429;",
+                  "",
+                  "pm.test(`Попытка ${attempt}: статус ${expectedStatus}`, function () {",
+                  "    pm.response.to.have.status(expectedStatus);",
+                  "});",
+                  "",
+                  "if (attempt < 6) {",
+                  "    pm.collectionVariables.set(\"rateLimitAttempt\", String(attempt + 1));",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"rateLimitAttempt\", \"1\");",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Иван Петров\",\n  \"phone\": \"+7 999 123-45-67\",\n  \"email\": \"{{rateLimitEmail}}\",\n  \"comment\": \"Проверка ограничения количества обращений.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/contact",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "contact"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SMTP failure — запускать отдельно",
+      "description": "Установите EMAIL_ENABLED=true, укажите заведомо недоступный SMTP и установите runSmtpFailureTest=true. Ожидается ответ 502 без увеличения successful_requests.",
+      "item": [
+        {
+          "name": "Недоступный SMTP возвращает 502",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get(\"runSmtpFailureTest\") !== \"true\") {",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Статус 502\", function () {",
+                  "    pm.response.to.have.status(502);",
+                  "});",
+                  "",
+                  "pm.test(\"Возвращена ошибка доставки email\", function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.error).to.eql(\"email_delivery_failed\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Иван Петров\",\n  \"phone\": \"+7 999 123-45-67\",\n  \"email\": \"smtp-failure-{{$guid}}@example.com\",\n  \"comment\": \"Проверка обработки ошибки SMTP-провайдера.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/contact",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "contact"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
