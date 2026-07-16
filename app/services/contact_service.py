@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+from app.core.exceptions import EmailDeliveryError
 from app.repositories.metrics_repository import MetricsRepository
 from app.schemas.contact import ContactProcessingResult, ContactRequest
 from app.services.ai_service import AIService
@@ -29,7 +30,8 @@ class ContactService:
     ) -> ContactProcessingResult:
         self._metrics_repository.increment("total_requests")
         self._rate_limit_service.ensure_request_allowed(
-            key=f"{client_ip}:{payload.email.lower()}",
+            client_ip=client_ip,
+            email=payload.email,
         )
 
         ai_result = self._ai_service.analyze_contact(
@@ -50,6 +52,7 @@ class ContactService:
         )
         if not email_sent:
             self._metrics_repository.increment("email_failures")
+            raise EmailDeliveryError("SMTP provider did not deliver notifications")
 
         self._metrics_repository.increment("successful_requests")
 

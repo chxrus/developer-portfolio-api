@@ -7,20 +7,23 @@ class RateLimitRepository:
     def __init__(self, repository: JsonFileRepository):
         self._repository = repository
 
-    def register_attempt(
+    def register_attempts(
         self,
-        key: str,
+        keys: tuple[str, ...],
         window_seconds: int,
-    ) -> tuple[int, int]:
+    ) -> dict[str, int]:
         now = int(time())
         threshold = now - window_seconds
 
         def updater(payload: dict[str, list[int]]) -> dict[str, list[int]]:
-            attempts = payload.get(key, [])
-            filtered_attempts = [attempt for attempt in attempts if attempt > threshold]
-            filtered_attempts.append(now)
-            payload[key] = filtered_attempts
+            for key in keys:
+                attempts = payload.get(key, [])
+                filtered_attempts = [
+                    attempt for attempt in attempts if attempt > threshold
+                ]
+                filtered_attempts.append(now)
+                payload[key] = filtered_attempts
             return payload
 
         updated_payload = self._repository.update(default={}, updater=updater)
-        return len(updated_payload[key]), now
+        return {key: len(updated_payload[key]) for key in keys}

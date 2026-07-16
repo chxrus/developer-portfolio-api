@@ -2,12 +2,17 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.schemas.error import ErrorResponse
 
 logger = logging.getLogger("app.errors")
+
+
+class EmailDeliveryError(Exception):
+    """Raised when contact notifications could not be delivered."""
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -21,7 +26,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             content=ErrorResponse(
                 error="validation_error",
                 message="Ошибка валидации запроса.",
-                details=exc.errors(),
+                details=jsonable_encoder(exc.errors()),
             ).model_dump(),
         )
 
@@ -41,6 +46,23 @@ def register_exception_handlers(app: FastAPI) -> None:
                 error="http_error",
                 message=message,
                 details=details,
+            ).model_dump(),
+        )
+
+    @app.exception_handler(EmailDeliveryError)
+    async def email_delivery_exception_handler(
+        _: Request,
+        exc: EmailDeliveryError,
+    ) -> JSONResponse:
+        logger.error("Email delivery failed: %s", exc)
+        return JSONResponse(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            content=ErrorResponse(
+                error="email_delivery_failed",
+                message=(
+                    "Не удалось отправить уведомления. "
+                    "Попробуйте повторить запрос позже."
+                ),
             ).model_dump(),
         )
 

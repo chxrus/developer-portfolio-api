@@ -15,13 +15,16 @@ class RateLimitService:
         self._max_requests = max_requests
         self._window_seconds = window_seconds
 
-    def ensure_request_allowed(self, key: str) -> None:
-        attempts_count, _ = self._repository.register_attempt(
-            key=key,
+    def ensure_request_allowed(self, *, client_ip: str, email: str) -> None:
+        attempts_by_key = self._repository.register_attempts(
+            keys=(f"ip:{client_ip}", f"email:{email.lower()}"),
             window_seconds=self._window_seconds,
         )
 
-        if attempts_count > self._max_requests:
+        if any(
+            attempts_count > self._max_requests
+            for attempts_count in attempts_by_key.values()
+        ):
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Превышен лимит обращений. Попробуйте позже.",
