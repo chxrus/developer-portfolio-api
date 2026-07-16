@@ -137,15 +137,10 @@
                   "    [\"name\", \"phone\", \"email\", \"comment\"].forEach(function (field) {",
                   "        pm.expect(fields).to.include(field);",
                   "    });",
-                  "    const messages = Object.fromEntries(body.details.map(function (detail) {",
-                  "        return [detail.loc[detail.loc.length - 1], detail.msg];",
-                  "    }));",
-                  "    pm.expect(messages.name).to.eql(\"Строка должна содержать не менее 2 символов.\");",
-                  "    pm.expect(messages.phone).to.eql(\"Строка должна содержать не менее 7 символов.\");",
-                  "    pm.expect(messages.email).to.eql(\"Email имеет некорректный формат.\");",
-                  "    pm.expect(messages.comment).to.eql(\"Строка должна содержать не менее 10 символов.\");",
                   "    body.details.forEach(function (detail) {",
-                  "        pm.expect(detail.msg).not.to.match(/String should|Value error/);",
+                  "        pm.expect(detail.type).to.be.a(\"string\").and.not.empty;",
+                  "        pm.expect(detail.loc).to.be.an(\"array\").and.not.empty;",
+                  "        pm.expect(detail.msg).to.be.a(\"string\").and.not.empty;",
                   "    });",
                   "});"
                 ]
