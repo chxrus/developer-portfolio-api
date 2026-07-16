@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi[standard]>=0.139.1",
+    "filelock>=3.20.3",
 ]
 
 [dependency-groups]

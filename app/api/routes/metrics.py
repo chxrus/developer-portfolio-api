@@ -14,7 +14,7 @@ router = APIRouter(tags=["Метрики"])
     status_code=status.HTTP_200_OK,
     summary="Получить агрегированную статистику обращений",
 )
-async def get_metrics() -> MetricsResponse:
+def get_metrics() -> MetricsResponse:
     settings = get_settings()
     metrics_repository = MetricsRepository(
         JsonFileRepository(settings.metrics_file),

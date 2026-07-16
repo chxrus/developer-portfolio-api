@@ -4,7 +4,7 @@ from app.core.config import get_settings
 from app.repositories.json_file_repository import JsonFileRepository
 from app.repositories.metrics_repository import MetricsRepository
 from app.repositories.rate_limit_repository import RateLimitRepository
-from app.schemas.contact import ContactAIResult, ContactRequest, ContactResponse
+from app.schemas.contact import ContactRequest, ContactResponse
 from app.services.ai_service import AIService
 from app.services.contact_service import ContactService
 from app.services.email_service import EmailService
@@ -40,7 +40,7 @@ def _build_contact_service() -> ContactService:
     status_code=status.HTTP_202_ACCEPTED,
     summary="Отправить обращение через форму обратной связи",
 )
-async def create_contact_request(
+def create_contact_request(
     payload: ContactRequest,
     request: Request,
 ) -> ContactResponse:
@@ -61,10 +61,5 @@ async def create_contact_request(
         status="accepted",
         message="Обращение принято в обработку.",
         request_id=result.request_id,
-        ai=ContactAIResult(
-            sentiment=result.ai_result.sentiment,
-            inquiry_type=result.ai_result.inquiry_type,
-            auto_reply=result.ai_result.auto_reply,
-            provider_status=result.ai_result.provider_status,
-        ),
+        ai=result.ai_result,
     )

@@ -1,17 +1,10 @@
-from dataclasses import dataclass
 from uuid import uuid4
 
 from app.repositories.metrics_repository import MetricsRepository
-from app.schemas.contact import ContactRequest
-from app.services.ai_service import AIAnalysisResult, AIService
+from app.schemas.contact import ContactProcessingResult, ContactRequest
+from app.services.ai_service import AIService
 from app.services.email_service import EmailService
 from app.services.rate_limit_service import RateLimitService
-
-
-@dataclass(frozen=True, slots=True)
-class ContactProcessingResult:
-    request_id: str
-    ai_result: AIAnalysisResult
 
 
 class ContactService:

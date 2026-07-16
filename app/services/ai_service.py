@@ -1,39 +1,61 @@
 import json
 import logging
-from dataclasses import dataclass
 from urllib import error, request
 
+from pydantic import ValidationError
+
 from app.core.config import Settings
+from app.schemas.contact import INQUIRY_TYPES, ContactAIResult
 
 logger = logging.getLogger("app.ai")
-
-
-@dataclass(frozen=True, slots=True)
-class AIAnalysisResult:
-    sentiment: str
-    inquiry_type: str
-    auto_reply: str
-    provider_status: str
 
 
 class AIService:
     def __init__(self, settings: Settings):
         self._settings = settings
 
-    def analyze_contact(self, name: str, comment: str) -> AIAnalysisResult:
+    def analyze_contact(self, name: str, comment: str) -> ContactAIResult:
         if not self._settings.ai_enabled or not self._settings.ai_api_key:
             return self._fallback_result(name=name)
 
         payload = {
             "model": self._settings.ai_model,
-            "response_format": {"type": "json_object"},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "contact_analysis",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "sentiment": {
+                                "type": "string",
+                                "enum": ["positive", "neutral", "negative"],
+                            },
+                            "inquiry_type": {
+                                "type": "string",
+                                "enum": list(INQUIRY_TYPES),
+                            },
+                            "auto_reply": {
+                                "type": "string",
+                            },
+                        },
+                        "required": [
+                            "sentiment",
+                            "inquiry_type",
+                            "auto_reply",
+                        ],
+                        "additionalProperties": False,
+                    },
+                },
+            },
             "messages": [
                 {
                     "role": "system",
                     "content": (
                         "Ты анализируешь обращения с сайта разработчика. "
-                        "Верни JSON c полями sentiment, inquiry_type, auto_reply. "
-                        "sentiment: positive|neutral|negative."
+                        "Определи тональность обращения, тип запроса и подготовь "
+                        "краткий вежливый ответ пользователю на русском языке."
                     ),
                 },
                 {
@@ -62,16 +84,21 @@ class AIService:
                 content = raw_payload["choices"][0]["message"]["content"]
                 parsed_content = json.loads(content)
 
-                return AIAnalysisResult(
-                    sentiment=parsed_content.get("sentiment", "neutral"),
-                    inquiry_type=parsed_content.get("inquiry_type", "other"),
-                    auto_reply=parsed_content.get(
-                        "auto_reply",
-                        self._build_default_reply(name=name),
-                    ),
-                    provider_status="success",
+                return ContactAIResult.model_validate(
+                    {
+                        **parsed_content,
+                        "provider_status": "success",
+                    }
                 )
-        except (KeyError, ValueError, error.URLError, TimeoutError) as exc:
+        except (
+            IndexError,
+            KeyError,
+            TypeError,
+            ValueError,
+            ValidationError,
+            error.URLError,
+            TimeoutError,
+        ) as exc:
             logger.warning("AI analysis fallback triggered: %s", exc)
             return self._fallback_result(name=name)
 
@@ -82,8 +109,8 @@ class AIService:
             "вернусь с ответом после просмотра деталей."
         )
 
-    def _fallback_result(self, name: str) -> AIAnalysisResult:
-        return AIAnalysisResult(
+    def _fallback_result(self, name: str) -> ContactAIResult:
+        return ContactAIResult(
             sentiment="neutral",
             inquiry_type="other",
             auto_reply=self._build_default_reply(name=name),

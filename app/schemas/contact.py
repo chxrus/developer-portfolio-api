@@ -4,6 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+INQUIRY_TYPES = ("job", "project", "consulting", "other")
+InquiryType = Literal["job", "project", "consulting", "other"]
 
 
 class ContactRequest(BaseModel):
@@ -63,7 +65,7 @@ class ContactRequest(BaseModel):
 
 class ContactAIResult(BaseModel):
     sentiment: Literal["positive", "neutral", "negative"]
-    inquiry_type: str
+    inquiry_type: InquiryType
     auto_reply: str
     provider_status: Literal["success", "fallback"]
 
@@ -73,3 +75,8 @@ class ContactResponse(BaseModel):
     message: str
     request_id: str
     ai: ContactAIResult
+
+
+class ContactProcessingResult(BaseModel):
+    request_id: str
+    ai_result: ContactAIResult
